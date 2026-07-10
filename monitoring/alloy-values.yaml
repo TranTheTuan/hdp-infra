@@ -1,19 +1,56 @@
-# Grafana Alloy (DaemonSet) — ships pod logs to Loki.
+# Grafana Alloy (DaemonSet) — ships pod logs to Loki AND forwards OTLP traces to Tempo.
 #
-# Uses loki.source.kubernetes (reads logs via the Kubernetes/kubelet API) rather
+# Logs: loki.source.kubernetes (reads logs via the Kubernetes/kubelet API) rather
 # than loki.source.file: no hostPath mounts, no /var/log/pods path templating,
 # runtime-agnostic. Simplest correct option for this cluster.
 #
-# Pipeline: discover pods -> relabel (promote only low-cardinality stream labels)
-# -> parse slog JSON and promote ONLY `level` to a label -> push to Loki.
+# Traces: otelcol.receiver.otlp -> batch -> otelcol.exporter.otlp(Tempo). FORWARD
+# ONLY — no tail_sampling. Apps make the head-sampling decision at the root span
+# and propagate it, so per-node DaemonSet forwarding is safe: Tempo reassembles a
+# trace's spans by trace_id at storage even if they arrive via different Alloy pods.
+#
+# Pipeline (logs): discover pods -> relabel (promote only low-cardinality stream
+# labels) -> parse slog JSON and promote ONLY `level` to a label -> push to Loki.
 # request_id / user_id / trace_id stay as log FIELDS (query with LogQL `| json`),
 # never labels — keeping Loki stream cardinality low.
 alloy:
+  # Expose the OTLP gRPC port on the container + Service so apps can reach it at
+  # alloy.monitoring.svc.cluster.local:4317.
+  extraPorts:
+    - name: otlp-grpc
+      port: 4317
+      targetPort: 4317
+      protocol: TCP
   configMap:
     content: |
       logging {
         level  = "info"
         format = "logfmt"
+      }
+
+      // === Traces: receive OTLP from apps, forward to Tempo (no sampling here) ===
+      otelcol.receiver.otlp "default" {
+        grpc {
+          endpoint = "0.0.0.0:4317"
+        }
+        output {
+          traces = [otelcol.processor.batch.default.input]
+        }
+      }
+
+      otelcol.processor.batch "default" {
+        output {
+          traces = [otelcol.exporter.otlp.tempo.input]
+        }
+      }
+
+      otelcol.exporter.otlp "tempo" {
+        client {
+          endpoint = "tempo.monitoring.svc.cluster.local:4317"
+          tls {
+            insecure = true
+          }
+        }
       }
 
       // 1. Discover all pods in the cluster.

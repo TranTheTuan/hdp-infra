@@ -1,0 +1,40 @@
+# Grafana Tempo — single-binary (monolithic) mode for homelab.
+# Install: helm upgrade --install tempo grafana/tempo -n monitoring -f tempo-values.yaml
+#
+# Mirrors the Loki homelab setup: filesystem backend on a local-path PVC.
+# Traces are heavier than logs, so retention is shorter (72h vs Loki's 168h).
+# Receives OTLP gRPC from the Alloy forwarder; metrics-generator (service graph)
+# is deferred to phase 2 and left disabled.
+tempo:
+  storage:
+    trace:
+      backend: local
+      local:
+        path: /var/tempo/traces
+      wal:
+        path: /var/tempo/wal
+  # Compactor block_retention — how long traces are kept before deletion.
+  retention: 72h
+  # Accept OTLP only (what Alloy forwards). Jaeger/Zipkin receivers unused.
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+  # metrics-generator (span RED metrics + service graph) — phase 2, keep off.
+  metricsGenerator:
+    enabled: false
+
+# Persist traces on the k3s default storageClass (same as Loki).
+persistence:
+  enabled: true
+  storageClassName: local-path
+  size: 10Gi
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi

@@ -1,0 +1,26 @@
+# tempo-datasource.yaml — Grafana datasource for Tempo (auto-discovered by the
+# kube-prometheus-stack Grafana sidecar via the grafana_datasource label).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tempo-grafana-datasource
+  namespace: monitoring
+  labels:
+    grafana_datasource: "1"
+data:
+  tempo-datasource.yaml: |-
+    apiVersion: 1
+    datasources:
+      - name: Tempo
+        type: tempo
+        uid: tempo                # referenced by Loki's derivedFields
+        access: proxy
+        url: http://tempo.monitoring.svc.cluster.local:3200
+        isDefault: false
+        jsonData:
+          # Trace -> Logs: jump from a span to its Loki logs by trace_id.
+          tracesToLogsV2:
+            datasourceUid: loki
+            filterByTraceID: true
+            spanStartTimeShift: "-5m"
+            spanEndTimeShift: "5m"
