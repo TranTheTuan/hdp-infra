@@ -4,9 +4,7 @@ grafana:
 
   ingress:
     enabled: true
-    ingressClassName: nginx
-    annotations: 
-      kubernetes.io/ingress.class: nginx
+    ingressClassName: traefik
     hosts:
       - monitor.tonytran.xyz # Domain anh muốn trỏ vào
     path: /
