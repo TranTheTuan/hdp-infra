@@ -45,6 +45,12 @@ singleBinary:
       cpu: "1"
       memory: 1Gi
 
+# Tắt memcached — mặc định chunksCache xin 8Gi RAM, node homelab không kham nổi
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+
 # Zero hoá các target không dùng trong chế độ Monolithic
 backend: {replicas: 0}
 read: {replicas: 0}

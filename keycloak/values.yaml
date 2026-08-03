@@ -38,7 +38,7 @@ database:
 
 ingress:
   enabled: true
-  ingressClassName: nginx
+  ingressClassName: traefik
   annotations:
     ingress.kubernetes.io/proxy-body-size: "0"
   rules:
